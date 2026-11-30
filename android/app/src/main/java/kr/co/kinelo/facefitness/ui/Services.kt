@@ -21,17 +21,24 @@ import kr.co.kinelo.facefitness.core.WorkoutRecord
 import java.io.File
 import java.util.Locale
 
-/** Local preferences: voice cues and first-run welcome only. */
+/** Local preferences; never stores camera or face data. */
 class Preferences(context: Context) {
     private val prefs = context.getSharedPreferences("face_fitness", Context.MODE_PRIVATE)
     var welcomed by mutableStateOf(prefs.getBoolean("hasSeenWelcome.v1", false))
         private set
     var voiceCues by mutableStateOf(prefs.getBoolean("voiceCues", true))
         private set
+    var mirrorIntroAccepted by mutableStateOf(prefs.getBoolean("mirrorIntroAccepted.v1", false))
+        private set
 
     fun markWelcomed() {
         welcomed = true
         prefs.edit().putBoolean("hasSeenWelcome.v1", true).apply()
+    }
+
+    fun acceptMirrorIntro() {
+        mirrorIntroAccepted = true
+        prefs.edit().putBoolean("mirrorIntroAccepted.v1", true).apply()
     }
 
     fun updateVoiceCues(enabled: Boolean) {

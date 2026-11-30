@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
         )
         val history = HistoryStore(applicationContext)
         val preferences = Preferences(applicationContext)
-        setContent { FaceFitnessApp(history, preferences) }
+        val qaFixture = BuildConfig.DEBUG && intent.getBooleanExtra("measure_fixture", false)
+        setContent { FaceFitnessApp(history, preferences, qaFixture) }
     }
 }

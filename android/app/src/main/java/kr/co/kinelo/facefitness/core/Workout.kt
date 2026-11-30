@@ -20,17 +20,24 @@ data class Routine(
     val movements: List<Movement>,
 )
 
-/** Same copy and routines as the iOS FaceFitnessCore catalog. */
+/** Shared practice catalog plus a dedicated Android jaw-path routine. */
 object Catalog {
     val brow = Movement("brow", "눈썹 올렸다 내리기", "거울을 보며 천천히 움직여요", listOf("정면을 보고 편안한 표정으로 시작하세요.", "편안한 범위에서 눈썹을 천천히 올렸다 내려보세요.", "크기보다 편안한 움직임에 집중하세요."), "brow")
     val eyes = Movement("eyes", "눈 부드럽게 감았다 뜨기", "세게 감지 않고 부드럽게", listOf("눈 주변에 힘을 빼고 정면을 보세요.", "눈을 부드럽게 감았다 천천히 떠보세요.", "눈을 꼭 감거나 손으로 누르지 마세요."), "eyes")
     val smile = Movement("smile", "작은 미소 짓기", "자연스러운 표정을 살펴봐요", listOf("입 주변을 편안하게 두세요.", "작게 미소 지었다 편안한 표정으로 돌아오세요.", "억지로 크게 웃거나 양쪽 모양을 맞추려 하지 마세요."), "smile")
     val lips = Movement("lips", "입술 가볍게 모았다 풀기", "입 주변을 천천히 움직여요", listOf("턱과 입 주변을 편안하게 두세요.", "입술을 가볍게 모았다 자연스럽게 풀어보세요.", "이를 악물거나 입술을 세게 누르지 마세요."), "lips")
     val vowels = Movement("vowels", "모음 입 모양 따라 하기", "아 · 에 · 이 · 오 · 우", listOf("편안한 크기로 ‘아·에·이·오·우’ 입 모양을 만들어보세요.", "각 모양 사이에 편안한 표정으로 돌아오세요.", "입을 크게 벌리거나 끝까지 움직일 필요는 없어요."), "vowels")
+    const val JAW_OPEN = "jawOpen"
+    val jawOpen = Movement(JAW_OPEN, "입 벌릴 때 턱 움직임 보기", "거울에 턱끝이 지나간 길을 표시해요", listOf(
+        "정면을 보고 입을 편안하게 닫은 상태로 잠깐 기다려 주세요.",
+        "고개는 편안하게 두고, 무리하지 않는 범위에서 입을 천천히 벌렸다가 닫아보세요.",
+        "점선은 얼굴 중심선이고, 실선은 턱끝이 지나간 길이에요. 불편하면 멈추세요.",
+    ), "vowels")
     val routines = listOf(
         Routine("daily", "가볍게 시작하기", "눈썹 · 눈 · 미소", listOf(brow, eyes, smile)),
         Routine("eyes", "눈과 눈썹 움직이기", "두 가지 움직임을 천천히", listOf(brow, eyes)),
         Routine("mouth", "입 주변 움직이기", "미소 · 입술 · 모음", listOf(smile, lips, vowels)),
+        Routine("jaw", "턱 움직임 보기", "입을 벌릴 때 턱끝 경로 관찰", listOf(jawOpen)),
     )
 }
 

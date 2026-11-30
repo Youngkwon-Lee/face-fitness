@@ -47,6 +47,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -65,9 +70,16 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import kotlinx.coroutines.delay
 import kr.co.kinelo.facefitness.camera.FaceCamera
 import kr.co.kinelo.facefitness.camera.FaceMesh
+import kr.co.kinelo.facefitness.core.Catalog
+import kr.co.kinelo.facefitness.core.JawFrame
+import kr.co.kinelo.facefitness.core.JawPathTracker
+import kr.co.kinelo.facefitness.core.JawPoint
+import kr.co.kinelo.facefitness.core.JawShape
+import kr.co.kinelo.facefitness.core.JawTrace
 import kr.co.kinelo.facefitness.core.PracticeClock.Phase
 import kr.co.kinelo.facefitness.core.Routine
 import kr.co.kinelo.facefitness.core.WorkoutRecord
+import kotlin.math.abs
 import kotlin.math.max
 
 private val meshColor = Color(0xFF63E6E2).copy(alpha = 0.65f)
@@ -84,6 +96,7 @@ fun WorkoutScreen(routine: Routine, seconds: Int, history: HistoryStore, prefere
     val camera = remember { FaceCamera(context.applicationContext) }
     val voice = remember { VoiceGuide(context) }
     var confirmingExit by remember { mutableStateOf(false) }
+    var confirmingMirror by remember { mutableStateOf(false) }
 
     fun speak(text: String) { if (preferences.voiceCues) voice.speak(text) }
     fun requestClose() {
@@ -95,19 +108,23 @@ fun WorkoutScreen(routine: Routine, seconds: Int, history: HistoryStore, prefere
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) camera.start(owner) else camera.markDenied()
-    }
-    fun toggleCamera() {
-        if (camera.isOn) {
-            camera.stop()
-            return
+        if (camera.state == FaceCamera.State.REQUESTING) {
+            if (granted) camera.start(owner) else camera.markDenied()
         }
+    }
+    fun enableMirror() {
         camera.markRequesting()
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             camera.start(owner)
         } else {
             permission.launch(Manifest.permission.CAMERA)
         }
+    }
+
+    fun toggleCamera() {
+        if (camera.isOn) camera.stop()
+        else if (!preferences.mirrorIntroAccepted) confirmingMirror = true
+        else enableMirror()
     }
 
     BackHandler { requestClose() }
@@ -184,6 +201,19 @@ fun WorkoutScreen(routine: Routine, seconds: Int, history: HistoryStore, prefere
         }
     }
 
+    if (confirmingMirror) {
+        AlertDialog(
+            onDismissRequest = { confirmingMirror = false },
+            title = { Text("거울을 켤까요?") },
+            text = { Text("전면 카메라로 내 얼굴과 움직임을 볼 수 있어요. 영상은 저장하거나 전송하지 않아요. 거울 없이도 운동할 수 있어요.") },
+            confirmButton = { TextButton(onClick = {
+                confirmingMirror = false
+                preferences.acceptMirrorIntro()
+                enableMirror()
+            }) { Text("거울 켜기") } },
+            dismissButton = { TextButton(onClick = { confirmingMirror = false }) { Text("거울 없이 계속") } },
+        )
+    }
     if (confirmingExit) {
         AlertDialog(
             onDismissRequest = { confirmingExit = false },
@@ -210,6 +240,8 @@ private fun statusText(phase: Phase) = when (phase) {
     Phase.FINISHED -> "마침"
 }
 
+private data class JawPreviewTrace(val trackId: Int, val live: JawTrace?, val completed: JawTrace?)
+
 @Composable
 private fun Practice(
     workout: WorkoutController,
@@ -221,6 +253,36 @@ private fun Practice(
 ) {
     val context = LocalContext.current
     val movement = workout.movement
+    val jawExercise = movement.id == Catalog.JAW_OPEN
+    val jawTracker = remember(movement.id) { JawPathTracker() }
+    var jawPreview by remember(movement.id) { mutableStateOf<JawPreviewTrace?>(null) }
+    val activeMesh = if (jawExercise && camera.state == FaceCamera.State.ACTIVE) camera.mesh else null
+    val jawFrame = remember(activeMesh) { activeMesh?.let { JawFrame.from(it.points, it.imageWidth, it.imageHeight) } }
+    LaunchedEffect(activeMesh, jawFrame) {
+        if (activeMesh == null) {
+            jawTracker.reset()
+            jawPreview = null
+        } else {
+            val previous = jawPreview?.takeIf { it.trackId == activeMesh.trackId }
+            val trace = if (jawFrame == null) {
+                jawTracker.reset()
+                null
+            } else jawTracker.observe(jawFrame, activeMesh.timestamp, activeMesh.trackId)
+            val live = trace?.takeIf { jawTracker.isOpening }
+            val finished = trace?.takeUnless { jawTracker.isOpening }
+            // Keep a classified result through recalibration, but never reproject it on another track.
+            val retained = previous?.completed
+            val completed = when {
+                finished?.shape != null -> finished
+                retained?.shape != null -> retained
+                else -> finished ?: retained
+            }
+            jawPreview = JawPreviewTrace(activeMesh.trackId, live, completed)
+        }
+    }
+    val preview = jawPreview?.takeIf { it.trackId == activeMesh?.trackId }
+    val liveJaw = preview?.live?.takeIf { jawFrame != null }
+    val completedJaw = preview?.completed
     Row(Modifier.fillMaxWidth()) {
         Text("${workout.stepIndex + 1} / ${workout.routine.movements.size} 동작", fontSize = 15.sp, color = Brand.accent, modifier = Modifier.weight(1f))
         Text(statusText(workout.phase), fontSize = 15.sp, color = Brand.secondary)
@@ -248,7 +310,18 @@ private fun Practice(
                 onRelease = { camera.preview.surfaceProvider = null },
                 modifier = Modifier.fillMaxSize().semantics { contentDescription = "전면 카메라와 얼굴 메쉬" },
             )
-            camera.mesh?.let { MeshOverlay(it) }
+            camera.mesh?.let { mesh ->
+                if (jawExercise) jawFrame?.let { JawOverlay(mesh, it, liveJaw ?: completedJaw) }
+                else MeshOverlay(mesh)
+            }
+        }
+    }
+    if (jawExercise && camera.state == FaceCamera.State.ACTIVE && camera.supportsTracking) {
+        Spacer(Modifier.height(8.dp))
+        Footnote("실선: 위로 옮긴 턱끝 경로 · 흰 점: 실제 턱끝")
+        if (liveJaw != null || completedJaw != null) {
+            Spacer(Modifier.height(8.dp))
+            JawPathCard(liveJaw, completedJaw)
         }
     }
     Spacer(Modifier.height(16.dp))
@@ -257,6 +330,19 @@ private fun Practice(
             Text(if (camera.isOn) "거울 끄기" else "거울 켜기")
         }
         Footnote(camera.message)
+        if (jawExercise) {
+            Footnote("점선은 얼굴 중심선이에요. 같은 얼굴을 추적하는 동안 마지막 경로가 남아요. 경로는 저장하지 않으며 진단이나 점수에 쓰지 않아요.")
+            if (camera.state == FaceCamera.State.ACTIVE && camera.supportsTracking) {
+                val hint = when {
+                    jawFrame == null -> "정면을 보고 두 눈과 턱이 모두 보이게 해 주세요."
+                    liveJaw != null -> "턱끝 경로를 그리고 있어요."
+                    completedJaw?.shape != null -> "최근 경로: ${completedJaw.shape.label()}"
+                    completedJaw != null -> "최근 경로: 모양을 구분하기에 경로가 짧거나 성겨요."
+                    else -> "입을 편안히 닫고 잠깐 기다린 뒤, 천천히 벌렸다 닫아보세요."
+                }
+                Text(hint, color = Brand.accent, fontWeight = FontWeight.SemiBold)
+            }
+        }
         if (camera.supportsTracking) {
             Text("추정 횟수 ${workout.currentRepetitions}회", fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Footnote(
@@ -329,6 +415,88 @@ private fun MeshOverlay(mesh: FaceMesh) {
             if (a < count && b < count) drawLine(meshColor, at(a), at(b), strokeWidth = 1f)
             i += 2
         }
+    }
+}
+
+@Composable
+private fun JawOverlay(mesh: FaceMesh, frame: JawFrame, trace: JawTrace?) {
+    Canvas(Modifier.fillMaxSize()) {
+        val scale = max(size.width / mesh.imageWidth, size.height / mesh.imageHeight)
+        val dx = (size.width - mesh.imageWidth * scale) / 2
+        val dy = (size.height - mesh.imageHeight * scale) / 2
+        fun previewPoint(pixel: JawPoint) = Offset(pixel.x.toFloat() * scale + dx, pixel.y.toFloat() * scale + dy)
+        fun at(point: JawPoint) = previewPoint(frame.imagePoint(point))
+        val lineBottom = maxOf(frame.chin.y, trace?.points?.lastOrNull()?.y ?: 0.0) + 0.10
+        val centerTop = at(JawPoint(0.0, 0.0))
+        val centerBottom = at(JawPoint(0.0, lineBottom))
+        val dash = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))
+        drawLine(Color.Black.copy(alpha = 0.7f), centerTop, centerBottom, 4.dp.toPx(), pathEffect = dash)
+        drawLine(Color.White, centerTop, centerBottom, 2.dp.toPx(), pathEffect = dash)
+        val accent = Color(0xFF63E6E2)
+        val lifted = trace?.points?.takeIf { it.size >= 2 }?.let(frame::raisedImageTrace)?.map(::previewPoint)
+        if (lifted != null) {
+            val line = jawLine(lifted)
+            drawPath(line, Color.Black.copy(alpha = 0.7f), style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(line, accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawCircle(accent, 3.dp.toPx(), lifted.first())
+        }
+        val chin = at(frame.chin)
+        drawCircle(Color.Black, 6.dp.toPx(), chin)
+        drawCircle(Color.White, 3.5.dp.toPx(), chin)
+    }
+}
+
+private fun jawLine(points: List<Offset>) = Path().apply {
+    moveTo(points.first().x, points.first().y)
+    for (point in points.drop(1)) lineTo(point.x, point.y)
+}
+
+private fun JawShape.label() = when (this) {
+    JawShape.STRAIGHT -> "거의 직선"
+    JawShape.C_CURVE -> "C자형"
+    JawShape.S_CURVE -> "S자형"
+    JawShape.DIAGONAL -> "비스듬한 직선"
+    JawShape.OTHER -> "모양을 구분하기 어려움"
+}
+
+@Composable
+private fun JawPathCard(live: JawTrace?, completed: JawTrace?) {
+    Card {
+        Text("턱끝 경로", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        val trace = live ?: completed
+        if (trace != null && trace.points.size >= 3) {
+            val title = if (live != null) "기록 중인 턱끝 경로" else "최근 턱끝 경로"
+            Text(title, fontSize = 13.sp)
+            JawPathGraph(trace.points, title)
+            Footnote("점선: 턱끝 시작 위치 · 가로 확대")
+        } else {
+            Footnote("경로가 잡히면 여기에 표시돼요.")
+        }
+        val result = completed?.shape?.label() ?: if (completed != null) "경로 부족" else "아직 없음"
+        Text("최근 완료 모양: $result", fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun JawPathGraph(points: List<JawPoint>, title: String) {
+    Canvas(Modifier.fillMaxWidth().height(84.dp).semantics { contentDescription = title }) {
+        val start = points.first()
+        val last = points.last()
+        val ySpan = maxOf(last.y - start.y, 0.10)
+        val xSpan = maxOf(0.10, points.maxOf { abs(it.x - start.x) })
+        val center = size.width / 2
+        val pad = 9.dp.toPx()
+        val lane = minOf((center - pad).coerceAtLeast(0f), size.height * 0.38f)
+        val bottom = size.height - pad
+        val plotted = points.map {
+            Offset(center + ((it.x - start.x) / xSpan).toFloat() * lane,
+                pad + ((it.y - start.y) / ySpan).toFloat() * (bottom - pad))
+        }
+        drawLine(Brand.secondary, Offset(center, pad), Offset(center, bottom), 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+        drawPath(jawLine(plotted), Brand.accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(Brand.accent, 3.dp.toPx(), plotted.first())
+        drawCircle(Brand.accent, 3.dp.toPx(), plotted.last())
     }
 }
 

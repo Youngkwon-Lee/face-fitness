@@ -23,8 +23,8 @@ android {
         applicationId = "kr.co.kinelo.facefitness"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 4
+        versionName = "1.0.2"
     }
 
     signingConfigs {
@@ -39,6 +39,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".measureqa"
+            versionNameSuffix = "-measure-qa"
+            resValue("string", "app_name", "Face Fitness QA")
+        }
         release {
             if (hasUploadKey) signingConfig = signingConfigs.getByName("upload")
             isMinifyEnabled = true

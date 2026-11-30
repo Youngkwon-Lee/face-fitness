@@ -75,6 +75,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import kr.co.kinelo.facefitness.BuildConfig
 import kr.co.kinelo.facefitness.R
 import kr.co.kinelo.facefitness.core.Catalog
+import kr.co.kinelo.facefitness.core.FaceMeasureMode
 import kr.co.kinelo.facefitness.core.Routine
 import kr.co.kinelo.facefitness.core.WorkoutRecord
 import java.text.SimpleDateFormat
@@ -115,6 +116,7 @@ fun formatDate(millis: Long): String =
     SimpleDateFormat("yyyy. M. d. a h:mm", Locale.KOREA).format(Date(millis))
 
 private sealed interface Route {
+    data class Measure(val mode: FaceMeasureMode) : Route
     data class RoutineDetail(val routine: Routine) : Route
     data class Workout(val routine: Routine, val seconds: Int) : Route
     data class RecordDetail(val record: WorkoutRecord) : Route
@@ -125,7 +127,7 @@ private sealed interface Route {
 private enum class Tab(val label: String) { WORKOUT("운동"), HISTORY("기록"), SETTINGS("설정") }
 
 @Composable
-fun FaceFitnessApp(history: HistoryStore, preferences: Preferences) {
+fun FaceFitnessApp(history: HistoryStore, preferences: Preferences, qaFixture: Boolean = false) {
     MaterialTheme(colorScheme = colors) {
         val routes = remember { mutableStateListOf<Route>() }
         var tab by rememberSaveable { mutableStateOf(Tab.WORKOUT) }
@@ -152,6 +154,7 @@ fun FaceFitnessApp(history: HistoryStore, preferences: Preferences) {
             if (top != null && top !is Route.Workout) BackHandler { routes.removeAt(routes.lastIndex) }
             val back = { if (routes.isNotEmpty()) routes.removeAt(routes.lastIndex) }
             when (top) {
+                is Route.Measure -> FaceMeasureScreen(top.mode, qaFixture, onBack = { back() })
                 is Route.Workout -> WorkoutScreen(top.routine, top.seconds, history, preferences, onClose = { back() })
                 is Route.RoutineDetail -> RoutineDetailScreen(top.routine, onBack = back) { seconds ->
                     routes.add(Route.Workout(top.routine, seconds))
@@ -185,7 +188,10 @@ fun FaceFitnessApp(history: HistoryStore, preferences: Preferences) {
                 ) { padding ->
                     Box(Modifier.padding(padding)) {
                         when (tab) {
-                            Tab.WORKOUT -> RoutinesScreen { routes.add(Route.RoutineDetail(it)) }
+                            Tab.WORKOUT -> RoutinesScreen(
+                                onOpen = { routes.add(Route.RoutineDetail(it)) },
+                                onMeasure = { routes.add(Route.Measure(it)) },
+                            )
                             Tab.HISTORY -> HistoryScreen(history) { routes.add(Route.RecordDetail(it)) }
                             Tab.SETTINGS -> SettingsScreen(
                                 history, preferences,
@@ -320,7 +326,7 @@ private fun WelcomeScreen(onPrivacy: () -> Unit, onContinue: () -> Unit) {
 // ---------- Routines ----------
 
 @Composable
-private fun RoutinesScreen(onOpen: (Routine) -> Unit) {
+private fun RoutinesScreen(onOpen: (Routine) -> Unit, onMeasure: (FaceMeasureMode) -> Unit) {
     Page("운동") {
         Text("FACE FITNESS", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = Brand.accent)
         Spacer(Modifier.height(10.dp))
@@ -328,6 +334,13 @@ private fun RoutinesScreen(onOpen: (Routine) -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text("편안한 범위에서, 나의 속도로.", color = Brand.secondary)
         Spacer(Modifier.height(28.dp))
+        Catalog.routines.firstOrNull { it.id == "jaw" }?.let { jaw ->
+            MeasureEntry("턱 움직임 측정", "입을 벌릴 때의 턱끝 경로") { onOpen(jaw) }
+        }
+        MeasureEntry("정적 얼굴 측정", "눈썹 · 입꼬리 · 턱끝 위치") { onMeasure(FaceMeasureMode.REST) }
+        MeasureEntry("눈썹 움직임 측정", "양쪽 눈썹의 이동 경로") { onMeasure(FaceMeasureMode.BROWS) }
+        MeasureEntry("입 주변 움직임 측정", "미소 지을 때 양쪽 입꼬리 경로") { onMeasure(FaceMeasureMode.MOUTH) }
+        Spacer(Modifier.height(16.dp))
         val daily = Catalog.routines[0]
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brand.surface)
@@ -348,7 +361,7 @@ private fun RoutinesScreen(onOpen: (Routine) -> Unit) {
         Spacer(Modifier.height(28.dp))
         Text("다른 움직임", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
-        Catalog.routines.drop(1).forEach { routine ->
+        Catalog.routines.drop(1).filterNot { it.id == "jaw" }.forEach { routine ->
             Row(
                 Modifier.fillMaxWidth().clickable { onOpen(routine) }.padding(vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -364,6 +377,21 @@ private fun RoutinesScreen(onOpen: (Routine) -> Unit) {
         Spacer(Modifier.height(20.dp))
         Footnote("움직임이 불편하면 중단하세요. 치료 중이거나 얼굴 움직임에 어려움이 있다면 담당 전문가와 상의한 내용을 우선하세요.")
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun MeasureEntry(title: String, description: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(Brand.surface).clickable(onClick = onClick).padding(13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(description, fontSize = 13.sp, color = Brand.secondary)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.accent)
     }
 }
 
@@ -571,12 +599,12 @@ fun PrivacyContent() {
     Text("시행일: Google Play 출시일", color = Brand.secondary, modifier = Modifier.padding(top = 4.dp))
     TextBlock(
         "카메라",
-        "운동 화면에서 사용자가 거울을 켤 때만 전면 카메라를 사용합니다. 앱에 포함된 Google MediaPipe 얼굴 랜드마크 모델로 얼굴 메쉬와 표정 변화를 기기 안에서 실시간 처리해 메쉬와 추정 횟수를 보여줍니다. 얼굴 식별·인증·진단에는 사용하지 않습니다. 사진·영상·얼굴 메쉬·표정 계수는 저장·전송하지 않으며, 거울을 끄면 처리를 중지합니다. 마이크와 사진 보관함에는 접근하지 않습니다.",
+        "운동 화면에서 사용자가 거울을 켤 때만 전면 카메라를 사용합니다. 앱에 포함된 Google MediaPipe 얼굴 랜드마크 모델로 얼굴 메쉬와 표정 변화를 기기 안에서 실시간 처리해 메쉬와 추정 횟수, 턱·눈썹·입 주변의 움직임과 중립 표정에서의 위치 차이를 보여줍니다. 얼굴 식별·인증·진단에는 사용하지 않습니다. 사진·영상·얼굴 메쉬·표정 계수·측정 경로와 요약은 저장·전송하지 않으며, 거울을 끄면 처리를 중지합니다. 마이크와 사진 보관함에는 접근하지 않습니다.",
         "거울을 끄거나 운동 화면을 닫거나 앱이 백그라운드로 가면 카메라를 중지합니다. Android 설정에서 카메라 권한을 철회할 수 있으며, 권한이 없어도 안내 그림으로 운동할 수 있습니다.",
     )
     TextBlock(
         "기기에 저장하는 정보",
-        "사용자가 저장한 운동 날짜, 선택한 루틴·동작 이름, 운동 시간, 안내 완료 개수와 감지된 동작별 추정 횟수를 기기에만 저장합니다. 추정 횟수에는 얼굴을 식별할 수 있는 데이터가 포함되지 않습니다. 음성 안내 설정과 첫 사용 안내 확인 여부도 기기에 저장합니다.",
+        "사용자가 저장한 운동 날짜, 선택한 루틴·동작 이름, 운동 시간, 안내 완료 개수와 감지된 동작별 추정 횟수를 기기에만 저장합니다. 추정 횟수에는 얼굴을 식별할 수 있는 데이터가 포함되지 않습니다. 음성 안내 설정과 첫 사용·거울 안내 확인 여부도 기기에 저장합니다.",
         "로그인, 광고, 추적, 분석 SDK와 서버 동기화를 사용하지 않으며 앱에 인터넷 권한이 없습니다. 운동 기록은 앱 전용 저장소에 두고 Google 백업과 기기 간 이전에서 제외합니다.",
     )
     TextBlock(
@@ -602,7 +630,7 @@ fun HelpContent() {
     )
     TextBlock(
         "거울과 타이머",
-        "거울 켜기를 누르면 카메라 권한을 요청하고 얼굴 메쉬도 표시합니다. 카메라를 쓰지 않아도 됩니다. 통화·화면 잠금·앱 전환 중에는 타이머가 일시정지하고 카메라가 꺼집니다. 돌아온 뒤 이어서 하기를 눌러주세요.",
+        "처음 거울을 켤 때 용도를 안내합니다. 거울 켜기를 선택하면 필요한 경우 카메라 권한을 요청하고 얼굴 메쉬를 표시합니다. 턱 움직임 루틴에서는 점선 중심선과 입을 벌릴 때 턱끝이 지나간 길을 볼 수 있어요. 카메라를 쓰지 않아도 됩니다. 통화·화면 잠금·앱 전환 중에는 타이머가 일시정지하고 카메라가 꺼집니다. 돌아온 뒤 이어서 하기를 눌러주세요.",
     )
     TextBlock(
         "추정 횟수와 음성",

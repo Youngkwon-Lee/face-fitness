@@ -25,6 +25,7 @@ import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
+import kr.co.kinelo.facefitness.core.Catalog
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -38,12 +39,14 @@ data class FaceObservation(
     val smile: Double,
     val lips: Double,
     val mouthShape: Double,
+    val jawOpen: Double,
 ) {
     fun signal(movement: String): Double = when (movement) {
         "brow" -> brow
         "eyes" -> eyes
         "smile" -> smile
         "lips" -> lips
+        Catalog.JAW_OPEN -> jawOpen
         else -> mouthShape
     }
 
@@ -59,13 +62,14 @@ data class FaceObservation(
                 smile = smile,
                 lips = v("mouthPucker"),
                 mouthShape = maxOf(v("jawOpen"), v("mouthPucker"), v("mouthFunnel"), smile),
+                jawOpen = v("jawOpen"),
             )
         }
     }
 }
 
 /** Landmarks in the mirrored, upright analysis image, normalized 0..1. */
-class FaceMesh(val points: FloatArray, val imageWidth: Int, val imageHeight: Int)
+class FaceMesh(val points: FloatArray, val imageWidth: Int, val imageHeight: Int, val timestamp: Double, val trackId: Int)
 
 /**
  * Front-camera mirror plus on-device MediaPipe face landmarks.
@@ -91,6 +95,7 @@ class FaceCamera(private val context: Context) {
     private var analysisExecutor: ExecutorService? = null
     private var generation = 0
     @Volatile private var activeGeneration = -1
+    @Volatile private var activeSinceMs = Long.MAX_VALUE
     @Volatile private var lastSubmittedMs = 0L
     @Volatile private var lastFaceSeen = false
     @Volatile private var trackId = 0
@@ -153,6 +158,7 @@ class FaceCamera(private val context: Context) {
                         state = State.ACTIVE
                     }
                 }
+                activeSinceMs = SystemClock.uptimeMillis()
                 activeGeneration = request
             } catch (error: Exception) {
                 state = State.UNAVAILABLE
@@ -163,6 +169,7 @@ class FaceCamera(private val context: Context) {
     fun stop(next: State = State.OFF) {
         generation += 1
         activeGeneration = -1
+        activeSinceMs = Long.MAX_VALUE
         provider?.unbindAll()
         observation = null
         mesh = null
@@ -238,13 +245,15 @@ class FaceCamera(private val context: Context) {
     }
 
     private fun onResult(result: FaceLandmarkerResult, input: com.google.mediapipe.framework.image.MPImage) {
-        val timestamp = result.timestampMs() / 1000.0
+        val request = activeGeneration
+        val frameMs = result.timestampMs()
+        val timestamp = frameMs / 1000.0
         val width = input.width
         val height = input.height
         val landmarks = result.faceLandmarks().firstOrNull()
         val shapes = result.faceBlendshapes().orElse(null)?.firstOrNull()
         ContextCompat.getMainExecutor(context).execute {
-            if (activeGeneration < 0) return@execute
+            if (request < 0 || request != activeGeneration || frameMs < activeSinceMs) return@execute
             if (landmarks == null || shapes == null) {
                 if (lastFaceSeen) trackId += 1
                 lastFaceSeen = false
@@ -258,7 +267,7 @@ class FaceCamera(private val context: Context) {
                 points[index * 2] = landmark.x()
                 points[index * 2 + 1] = landmark.y()
             }
-            mesh = FaceMesh(points, width, height)
+            mesh = FaceMesh(points, width, height, timestamp, trackId)
             observation = FaceObservation.from(trackId, timestamp, shapes.associate { it.categoryName() to it.score() })
         }
     }
