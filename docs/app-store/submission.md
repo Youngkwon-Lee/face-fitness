@@ -59,7 +59,7 @@ xcodebuild -project ios/FaceFitness.xcodeproj -scheme FaceFitness \
 - `metadata-ko.md`: Korean name/subtitle/description/keywords, category and submitted data label.
 - `review-notes-en.md`: review steps, data boundaries, system/external services.
 - `privacy-policy.md`, `support.md`: the public immutable URLs in `metadata-ko.md` were verified with unauthenticated GET 200 and matching content on 2026-11-17. The in-app policy is bundled. Recheck availability when entering the final App Store metadata.
-- App icon: original code-drawn 1024×1024 opaque image, source `ios/render-icon.swift`; existing face guide illustrations are copied unchanged from this repository.
+- App icon: original vector artwork (half face outline with a face-mesh half), 1024×1024 opaque PNG rendered from `ios/AppIcon.svg`; existing face guide illustrations are copied unchanged from this repository.
 - iPhone and iPad screenshots must depict this final native app, not the web prototype. Do not insert fabricated records or inferred results. Simulator evidence may use a labelled QA session, separate from real-user history.
 - The true user-supplied review contact was saved and reloaded, without storing its phone number in this repository. Published privacy label: Data Not Collected. Age questionnaire includes health/wellness; computed rating is 9+ globally and 전체 in South Korea. Price is free; South Korea is the sole available territory. Mac/Vision Pro availability is disabled.
 
