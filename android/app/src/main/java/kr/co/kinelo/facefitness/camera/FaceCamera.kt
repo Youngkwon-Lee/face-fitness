@@ -133,7 +133,7 @@ class FaceCamera(private val context: Context) {
             if (request != generation) return@addListener
             val cameraProvider = try {
                 future.get()
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 state = State.UNAVAILABLE
                 return@addListener
             }
@@ -160,7 +160,7 @@ class FaceCamera(private val context: Context) {
                 }
                 activeSinceMs = SystemClock.uptimeMillis()
                 activeGeneration = request
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 state = State.UNAVAILABLE
             }
         }, ContextCompat.getMainExecutor(context))
@@ -193,6 +193,15 @@ class FaceCamera(private val context: Context) {
         landmarker = null
     }
 
+    private fun disableTracking() {
+        supportsTracking = false
+        activeGeneration = -1
+        observation = null
+        mesh = null
+        landmarker?.let { detector -> try { detector.close() } catch (_: Throwable) {} }
+        landmarker = null
+    }
+
     private fun ensureLandmarker(): Boolean {
         if (landmarker != null) return true
         return try {
@@ -206,7 +215,7 @@ class FaceCamera(private val context: Context) {
                 .build()
             landmarker = FaceLandmarker.createFromOptions(context, options)
             true
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             supportsTracking = false
             false
         }
@@ -228,18 +237,23 @@ class FaceCamera(private val context: Context) {
             if (request != activeGeneration || now - lastSubmittedMs < SAMPLE_MS) return
             val detector = landmarker ?: return
             lastSubmittedMs = now
-            val source = frame.toBitmap()
-            // Upright and mirrored, so landmark x matches the mirrored front preview directly.
-            val matrix = Matrix().apply {
-                postRotate(frame.imageInfo.rotationDegrees.toFloat())
-                postScale(-1f, 1f)
-            }
-            val upright = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
-            if (upright !== source) source.recycle()
             try {
+                val source = frame.toBitmap()
+                // Upright and mirrored, so landmark x matches the mirrored front preview directly.
+                val matrix = Matrix().apply {
+                    postRotate(frame.imageInfo.rotationDegrees.toFloat())
+                    postScale(-1f, 1f)
+                }
+                val upright = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+                if (upright !== source) source.recycle()
                 detector.detectAsync(BitmapImageBuilder(upright).build(), now)
+            } catch (error: OutOfMemoryError) {
+                // Dropped frame; the next sample retries.
             } catch (error: Exception) {
                 // Dropped frame; the next sample retries.
+            } catch (error: Throwable) {
+                // Native/JNI failure: keep the mirror, stop tracking on this device.
+                ContextCompat.getMainExecutor(context).execute { disableTracking() }
             }
         }
     }
