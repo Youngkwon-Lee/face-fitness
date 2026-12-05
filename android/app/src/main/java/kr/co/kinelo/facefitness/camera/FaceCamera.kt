@@ -3,7 +3,9 @@ package kr.co.kinelo.facefitness.camera
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
@@ -87,6 +89,9 @@ class FaceCamera(private val context: Context) {
     /** False once the landmark model could not start on this device: mirror only. */
     var supportsTracking by mutableStateOf(true)
         private set
+    /** Short reason tracking stopped (error class only, never face data), shown to testers. */
+    var trackingFailure by mutableStateOf<String?>(null)
+        private set
 
     val preview: Preview = Preview.Builder().setResolutionSelector(selector()).build()
 
@@ -107,7 +112,8 @@ class FaceCamera(private val context: Context) {
             State.ACTIVE -> if (supportsTracking) {
                 if (observation == null) "얼굴을 화면 안에 편안히 두세요" else "얼굴 메쉬 추적 중 · 기기 안에서만 처리해요"
             } else {
-                "거울 모드 · 이 기기에서는 자동 횟수 추적을 사용할 수 없어요"
+                "거울 모드 · 이 기기에서는 자동 횟수 추적을 사용할 수 없어요" +
+                    (trackingFailure?.let { " ($it)" } ?: "")
             }
             State.DENIED -> "카메라 접근이 꺼져 있어요. 안내 그림으로 계속할 수 있습니다."
             State.UNAVAILABLE -> "전면 카메라를 사용할 수 없어요. 안내 그림으로 계속하세요."
@@ -193,6 +199,19 @@ class FaceCamera(private val context: Context) {
         landmarker = null
     }
 
+    /** Logs why tracking failed: stage, error and device, never frames or landmarks. */
+    private fun recordFailure(stage: String, error: Throwable?, message: String? = null) {
+        val name = error?.javaClass?.simpleName ?: "MediaPipeError"
+        Log.w(
+            TAG,
+            "tracking failed at $stage: $name: ${error?.message ?: message} " +
+                "(model=${Build.MANUFACTURER} ${Build.MODEL}, sdk=${Build.VERSION.SDK_INT}, " +
+                "abis=${Build.SUPPORTED_ABIS.joinToString()})",
+            error,
+        )
+        if (trackingFailure == null) trackingFailure = "$stage · $name"
+    }
+
     private fun disableTracking() {
         supportsTracking = false
         activeGeneration = -1
@@ -211,11 +230,14 @@ class FaceCamera(private val context: Context) {
                 .setNumFaces(1)
                 .setOutputFaceBlendshapes(true)
                 .setResultListener(::onResult)
-                .setErrorListener { _ -> }
+                .setErrorListener { error ->
+                    ContextCompat.getMainExecutor(context).execute { recordFailure("detect", error) }
+                }
                 .build()
             landmarker = FaceLandmarker.createFromOptions(context, options)
             true
         } catch (error: Throwable) {
+            recordFailure("init", error)
             supportsTracking = false
             false
         }
@@ -249,11 +271,16 @@ class FaceCamera(private val context: Context) {
                 detector.detectAsync(BitmapImageBuilder(upright).build(), now)
             } catch (error: OutOfMemoryError) {
                 // Dropped frame; the next sample retries.
+                Log.w(TAG, "frame dropped: out of memory")
             } catch (error: Exception) {
                 // Dropped frame; the next sample retries.
+                Log.w(TAG, "frame dropped: ${error.javaClass.simpleName}: ${error.message}")
             } catch (error: Throwable) {
                 // Native/JNI failure: keep the mirror, stop tracking on this device.
-                ContextCompat.getMainExecutor(context).execute { disableTracking() }
+                ContextCompat.getMainExecutor(context).execute {
+                    recordFailure("analyze", error)
+                    disableTracking()
+                }
             }
         }
     }
@@ -292,6 +319,7 @@ class FaceCamera(private val context: Context) {
         .build()
 
     companion object {
+        private const val TAG = "FaceCamera"
         private const val MODEL = "face_landmarker.task"
         private const val SAMPLE_MS = 75L
     }
