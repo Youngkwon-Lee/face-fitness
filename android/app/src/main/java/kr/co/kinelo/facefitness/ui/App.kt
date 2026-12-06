@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -402,7 +403,7 @@ private fun RoutineDetailScreen(routine: Routine, onBack: () -> Unit, onStart: (
     Page(
         "루틴 안내", onBack = onBack,
         bottomBar = {
-            Box(Modifier.fillMaxWidth().background(Brand.surface).padding(16.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().background(Brand.surface).navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.Center) {
                 PrimaryButton("이 루틴 시작하기", Modifier.widthIn(max = 600.dp)) { onStart(seconds) }
             }
         },

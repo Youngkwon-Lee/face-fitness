@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
@@ -175,7 +176,7 @@ internal fun FaceMeasureScreen(mode: FaceMeasureMode, qaFixture: Boolean, onBack
         else -> null
     }
     Page(title, onBack = onBack, bottomBar = {
-        if (action != null) Box(Modifier.fillMaxWidth().background(Brand.surface).padding(16.dp)) {
+        if (action != null) Box(Modifier.fillMaxWidth().background(Brand.surface).navigationBarsPadding().padding(16.dp)) {
             PrimaryButton(action) {
                 if (showRestResult) {
                     if (rest.readings.size == 3) rest = RestCapture() else rest.prepareNext()

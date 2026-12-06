@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -183,7 +184,7 @@ fun WorkoutScreen(routine: Routine, seconds: Int, history: HistoryStore, prefere
         bottomBar = {
             if (record == null) {
                 Column(
-                    Modifier.fillMaxWidth().background(Brand.surface).padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().background(Brand.surface).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     PrimaryButton(primaryTitle(workout.phase), Modifier.widthIn(max = 600.dp)) {
