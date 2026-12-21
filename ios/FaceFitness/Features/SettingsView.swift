@@ -1,3 +1,4 @@
+import FaceFitnessCore
 import SwiftUI
 
 struct SettingsView: View {
@@ -10,9 +11,9 @@ struct SettingsView: View {
         List {
             Section("운동 안내") {
                 Toggle("음성 안내", isOn: $voiceCues)
-                Button("소리 확인") { voice.speak("얼굴을 편안하게 움직여 보세요. 음성 안내가 켜져 있습니다.") }
+                Button("소리 확인") { voice.speak(VoiceCues.soundCheck) }
                     .accessibilityIdentifier("settings.testVoice")
-                Text("안내 시작 때 동작을 읽고, 감지된 횟수를 알려줍니다. 소리가 나오지 않으면 기기 음량과 연결된 오디오 기기를 확인해 주세요.")
+                Text("안내 시작 때 동작을 읽고, 감지된 횟수를 알려줍니다. 안내 음성은 AI로 만들었어요. 소리가 나오지 않으면 기기 음량과 연결된 오디오 기기를 확인해 주세요.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let error = voice.error { Text(error).font(.footnote).foregroundStyle(.orange) }
             }
