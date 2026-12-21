@@ -80,5 +80,6 @@ MediaPipe(`tasks-core`)에는 Google datatransport 사용 통계 라이브러리
 | 날짜 | versionCode / versionName | 트랙 | 내용 | 서명 확인 |
 |---|---|---|---|---|
 | 2026-12-21 | 9 / 1.0.7 | 내부 테스트 | 얼굴 선·점을 굵게, 움직임 확대, 3:4 거울에서 턱이 잘리지 않게 표시 (#20, main `8b57682`) | 업로드 인증서 SHA-256 `11:EA:C5:…:70:8E:D7`가 Play 업로드 키와 일치, `jarsigner -verify` 통과 |
+| 2026-12-21 | 10 / 1.0.8 | 내부 테스트 | 안내 음성을 앱에 넣은 Supertonic F1 녹음으로 교체, 없는 문장만 기기 TTS (#23, main `d80703a`) | 업로드 인증서 SHA-256이 Play 업로드 키와 일치, `jarsigner -verify` 통과, 번들에 음성 파일 63개 |
 
 versionCode 9 직전 Play 상태(읽기 전용 확인): 최고 versionCode 8 / 1.0.6은 비공개 테스트(Alpha), 내부 테스트는 1.0.0(versionCode 2).
