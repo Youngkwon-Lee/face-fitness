@@ -20,7 +20,9 @@ targets:
     platform: iOS
     sources:
       - path: FaceFitness
-        excludes: [Info.plist]
+        excludes: [Info.plist, Resources/Voice]
+      - path: FaceFitness/Resources/Voice
+        type: folder
     dependencies:
       - package: FaceFitnessCore
     info:

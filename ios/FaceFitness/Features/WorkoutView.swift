@@ -49,12 +49,12 @@ struct WorkoutView: View {
         .onChange(of: workout.clock.phase) { _, phase in
             UIApplication.shared.isIdleTimerDisabled = phase == .running && scenePhase == .active
             if phase != .running { voice.stop() }
-            if phase == .running { speak(workout.movement.title + ". " + workout.movement.instructions[1]) }
+            if phase == .running { speak(VoiceCues.brief(workout.movement)) }
         }
         .onReceive(camera.$observation) { workout.observe($0) }
         .onChange(of: voiceCues) { _, enabled in if !enabled { voice.stop() } }
         .onChange(of: workout.currentRepetitions) { previous, current in
-            if current > previous && workout.clock.phase == .running { speak("\(current)회") }
+            if current > previous && workout.clock.phase == .running { speak(VoiceCues.count(current)) }
         }
         .onChange(of: workout.record?.id) { _, _ in camera.stop() }
         .onDisappear {
@@ -97,7 +97,7 @@ struct WorkoutView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Toggle("음성 안내", isOn: $voiceCues).accessibilityIdentifier("workout.voice")
-                    Button("안내 듣기") { voiceCues = true; speak(workout.movement.title + ". " + workout.movement.instructions.joined(separator: " ")) }
+                    Button("안내 듣기") { voiceCues = true; speak(VoiceCues.full(workout.movement)) }
                         .frame(minHeight: 44).accessibilityIdentifier("workout.listen")
                     if let error = voice.error { Text(error).font(.footnote).foregroundStyle(.orange) }
                     if camera.state == .denied {

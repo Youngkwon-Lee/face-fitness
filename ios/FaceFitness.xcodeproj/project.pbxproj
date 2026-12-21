@@ -17,6 +17,7 @@
 		3F05CD2C1DF6359DFF8D626E /* RoutinesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D44A4CA8DFD2BCB0FC5145DD /* RoutinesView.swift */; };
 		425258DC70AD1D6DF4BDB3FB /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A2838133B127A1FF318C51 /* RootView.swift */; };
 		530CB4C36CA069C968A02172 /* FaceFitnessUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84FD7E6083605DA5E6AD0179 /* FaceFitnessUITests.swift */; };
+		794856F38AB10557022E785A /* Voice in Resources */ = {isa = PBXBuildFile; fileRef = 2FAE366524B6CB414CD8A1E0 /* Voice */; };
 		8534B2307BDAA6E95C2FD0E5 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86F1F3AF8307545CDE8882BC /* SettingsView.swift */; };
 		998E18F8226C07140FF26C69 /* FaceTrackingPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B824C5A704A3849964148A /* FaceTrackingPipeline.swift */; };
 		A317F28897BC8F8806ABA6AF /* CameraModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E161A20BD22392FBBA9F1426 /* CameraModel.swift */; };
@@ -39,6 +40,7 @@
 		24B824C5A704A3849964148A /* FaceTrackingPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceTrackingPipeline.swift; sourceTree = "<group>"; };
 		2582F1F46D08DAD4B77FF1B9 /* WorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutView.swift; sourceTree = "<group>"; };
 		2B89C769C1C254DBBB4BFEC4 /* FaceFitness.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FaceFitness.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2FAE366524B6CB414CD8A1E0 /* Voice */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Voice; path = FaceFitness/Resources/Voice; sourceTree = SOURCE_ROOT; };
 		3E213CEDA02D114074234268 /* FaceFitnessCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FaceFitnessCore; path = Packages/FaceFitnessCore; sourceTree = SOURCE_ROOT; };
 		667C4C79B42B43E7C3334FDA /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		69CAEB2EEACB02F551C3203A /* FaceFitnessUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FaceFitnessUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -103,6 +105,7 @@
 		A051A148DACC1FDA09E02AAF = {
 			isa = PBXGroup;
 			children = (
+				2FAE366524B6CB414CD8A1E0 /* Voice */,
 				EB0AB79EFF80C726552C2CD6 /* FaceFitness */,
 				8246FFD9043FDB13F2E207FD /* FaceFitnessUITests */,
 				44418E7069495AB0F9723489 /* Packages */,
@@ -242,6 +245,7 @@
 			files = (
 				3650118CC0C42E2CA87543A1 /* Assets.xcassets in Resources */,
 				19B8D35380FFE60089A18A63 /* PrivacyInfo.xcprivacy in Resources */,
+				794856F38AB10557022E785A /* Voice in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
