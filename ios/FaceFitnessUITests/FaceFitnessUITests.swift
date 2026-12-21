@@ -92,6 +92,8 @@ final class FaceFitnessUITests: XCTestCase {
         app.buttons["routine.daily"].tap()
         app.buttons["routine.start"].tap()
         app.buttons["camera.toggle"].tap()
+        let mirror = app.alerts["거울을 켤까요?"]
+        if mirror.waitForExistence(timeout: 2) { mirror.buttons["거울 켜기"].tap() }
         let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if permission.waitForExistence(timeout: 5) {
             let deny = permission.buttons.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR label == %@ OR label == %@ OR label == %@", "deny", "허용 안 함", "Don’t Allow", "Don't Allow")).firstMatch
@@ -106,6 +108,70 @@ final class FaceFitnessUITests: XCTestCase {
         app.buttons["workout.primary"].tap()
         XCTAssertEqual(app.staticTexts["workout.status"].label, "진행 중")
         attach(app, name: "08-camera-fallback")
+    }
+
+    @MainActor
+    func testJawRoutineFirstMirrorPromptCanBeCancelled() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "-mirrorIntroAccepted.v1", "NO"]
+        app.launch()
+        if app.buttons["welcome.continue"].waitForExistence(timeout: 3) { app.buttons["welcome.continue"].tap() }
+        let jaw = app.buttons["routine.jaw"]
+        if !jaw.isHittable { app.swipeUp() }
+        XCTAssertTrue(jaw.waitForExistence(timeout: 4))
+        jaw.tap()
+        app.buttons["routine.start"].tap()
+        XCTAssertTrue(app.staticTexts["jaw.legend"].exists)
+        app.buttons["camera.toggle"].tap()
+        let mirror = app.alerts["거울을 켤까요?"]
+        XCTAssertTrue(mirror.waitForExistence(timeout: 4))
+        attach(app, name: "09-mirror-first-use")
+        mirror.buttons["거울 없이 계속"].tap()
+        XCTAssertEqual(app.staticTexts["camera.status"].label, "카메라는 꺼져 있어요")
+        app.buttons["camera.toggle"].tap()
+        XCTAssertTrue(mirror.waitForExistence(timeout: 4))
+        mirror.buttons["거울 없이 계속"].tap()
+    }
+
+    @MainActor
+    func testStartButtonsStayOnscreenWithAccessibilityText() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "-voiceCues", "NO", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let welcome = app.buttons["welcome.continue"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 5))
+        assertEntirelyVisible(welcome, in: app)
+        attach(app, name: "welcome-fixed-start")
+        welcome.tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: welcome)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 4), .completed)
+        let daily = app.buttons["routine.daily"]
+        if !daily.isHittable { app.swipeUp() }
+        XCTAssertTrue(daily.waitForExistence(timeout: 4))
+        daily.tap()
+        let start = app.buttons["routine.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        assertEntirelyVisible(start, in: app)
+        attach(app, name: "routine-fixed-start")
+        start.tap()
+        XCTAssertTrue(app.buttons["workout.primary"].waitForExistence(timeout: 4))
+        let mirrorToggle = app.buttons["camera.toggle"]
+        XCTAssertTrue(mirrorToggle.waitForExistence(timeout: 4))
+        assertEntirelyVisible(mirrorToggle, in: app)
+        attach(app, name: "compact-mirror-toggle")
+        mirrorToggle.tap()
+        let mirror = app.alerts["거울을 켤까요?"]
+        XCTAssertTrue(mirror.waitForExistence(timeout: 4))
+        mirror.buttons["거울 없이 계속"].tap()
+        assertEntirelyVisible(mirrorToggle, in: app)
+    }
+
+    @MainActor
+    private func assertEntirelyVisible(_ button: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let b = button.frame, area = app.frame
+        XCTAssertTrue(button.isHittable, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(b.height, 44, file: file, line: line)
+        XCTAssertTrue(area.insetBy(dx: 0, dy: 1).contains(b), "Button \(b) must be completely inside the screen \(area)", file: file, line: line)
     }
 
     @MainActor

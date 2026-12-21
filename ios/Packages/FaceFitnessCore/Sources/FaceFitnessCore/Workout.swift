@@ -21,10 +21,16 @@ public enum Catalog {
     public static let smile = Movement(id: "smile", title: "작은 미소 짓기", detail: "자연스러운 표정을 살펴봐요", instructions: ["입 주변을 편안하게 두세요.", "작게 미소 지었다 편안한 표정으로 돌아오세요.", "억지로 크게 웃거나 양쪽 모양을 맞추려 하지 마세요."], artwork: "Smile")
     public static let lips = Movement(id: "lips", title: "입술 가볍게 모았다 풀기", detail: "입 주변을 천천히 움직여요", instructions: ["턱과 입 주변을 편안하게 두세요.", "입술을 가볍게 모았다 자연스럽게 풀어보세요.", "이를 악물거나 입술을 세게 누르지 마세요."], artwork: "Lips")
     public static let vowels = Movement(id: "vowels", title: "모음 입 모양 따라 하기", detail: "아 · 에 · 이 · 오 · 우", instructions: ["편안한 크기로 ‘아·에·이·오·우’ 입 모양을 만들어보세요.", "각 모양 사이에 편안한 표정으로 돌아오세요.", "입을 크게 벌리거나 끝까지 움직일 필요는 없어요."], artwork: "Vowels")
+    public static let jawOpen = Movement(id: "jawOpen", title: "입 벌릴 때 턱 움직임 보기", detail: "거울에 턱끝이 지나간 길을 표시해요", instructions: [
+        "정면을 보고 입을 편안하게 닫은 상태로 잠깐 기다려 주세요.",
+        "고개를 편안하게 두고 무리하지 않는 범위에서 입을 천천히 벌렸다가 닫아보세요.",
+        "점선은 얼굴 중심선이고 실선은 턱끝이 지나간 길이에요. 불편하면 멈추세요."
+    ], artwork: "Vowels")
     public static let routines: [Routine] = [
         Routine(id: "daily", title: "가볍게 시작하기", subtitle: "눈썹 · 눈 · 미소", movements: [brow, eyes, smile]),
         Routine(id: "eyes", title: "눈과 눈썹 움직이기", subtitle: "두 가지 움직임을 천천히", movements: [brow, eyes]),
-        Routine(id: "mouth", title: "입 주변 움직이기", subtitle: "미소 · 입술 · 모음", movements: [smile, lips, vowels])
+        Routine(id: "mouth", title: "입 주변 움직이기", subtitle: "미소 · 입술 · 모음", movements: [smile, lips, vowels]),
+        Routine(id: "jaw", title: "턱 움직임 보기", subtitle: "입을 벌릴 때 턱끝 경로 관찰", movements: [jawOpen])
     ]
 }
 

@@ -2,6 +2,8 @@ import SwiftUI
 import FaceFitnessCore
 
 struct RoutinesView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
@@ -11,15 +13,25 @@ struct RoutinesView: View {
                     Text("편안한 범위에서, 나의 속도로.").foregroundStyle(.secondary)
                 }
                 NavigationLink(value: Catalog.routines[0]) {
-                    HStack(spacing: 16) {
-                        Image("Neutral").resizable().scaledToFill().frame(width: 108, height: 148).clipped().accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("기본 루틴").font(.caption).foregroundStyle(Brand.accent)
-                            Text(Catalog.routines[0].title).font(.title2.bold())
-                            Text("눈썹 · 눈 · 미소\n3가지 동작").font(.subheadline).foregroundStyle(.secondary)
-                            Label("루틴 보기", systemImage: "arrow.right").font(.subheadline.bold())
+                    Group {
+                        if dynamicTypeSize.isAccessibilitySize {
+                            // Give enlarged text the full card width rather than squeezing it beside the illustration.
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("기본 루틴").font(.caption).foregroundStyle(Brand.accent)
+                                Text(Catalog.routines[0].title).font(.headline)
+                            }
+                        } else {
+                            HStack(spacing: 16) {
+                                Image("Neutral").resizable().scaledToFill().frame(width: 108, height: 148).clipped().accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Text("기본 루틴").font(.caption).foregroundStyle(Brand.accent)
+                                    Text(Catalog.routines[0].title).font(.title2.bold())
+                                    Text("눈썹 · 눈 · 미소\n3가지 동작").font(.subheadline).foregroundStyle(.secondary)
+                                    Label("루틴 보기", systemImage: "arrow.right").font(.subheadline.bold())
+                                }
+                                Spacer(minLength: 0)
+                            }
                         }
-                        Spacer(minLength: 0)
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Brand.surface, in: RoundedRectangle(cornerRadius: 20))
@@ -38,7 +50,7 @@ struct RoutinesView: View {
                                 Spacer()
                                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                             }.padding(.vertical, 18).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(.plain).accessibilityIdentifier("routine.\(routine.id)")
                         Divider()
                     }
                 }
@@ -89,10 +101,9 @@ struct RoutineDetailView: View {
             }
         }
         .navigationTitle("루틴 안내").navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) {
-            Button("이 루틴 시작하기") { practicing = true }
-                .buttonStyle(PrimaryButtonStyle()).padding().frame(maxWidth: 600).frame(maxWidth: .infinity).background(.bar)
-                .accessibilityIdentifier("routine.start")
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PrimaryActionBar(title: "이 루틴 시작하기", identifier: "routine.start") { practicing = true }
         }
         .fullScreenCover(isPresented: $practicing) {
             WorkoutView(routine: routine, seconds: seconds)

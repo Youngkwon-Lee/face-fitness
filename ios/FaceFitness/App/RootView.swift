@@ -25,12 +25,14 @@ struct RootView: View {
 
 struct WelcomeView: View {
     let onContinue: () -> Void
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                Image("Neutral")
-                    .resizable().scaledToFill()
-                    .frame(height: 230).frame(maxWidth: .infinity)
+                Color.clear
+                    .frame(height: verticalSizeClass == .compact ? 105 : (dynamicTypeSize.isAccessibilitySize ? 128 : 180))
+                    .overlay { Image("Neutral").resizable().scaledToFill() }
                     .clipped().accessibilityHidden(true)
                 Text("얼굴을 움직이는\n작은 시간")
                     .font(.largeTitle.bold())
@@ -44,10 +46,11 @@ struct WelcomeView: View {
                 Text("얼굴 메쉬와 표정 변화는 지원 기기 안에서만 실시간 처리하며 얼굴 데이터는 저장·전송하지 않습니다. 횟수는 참고용 추정값입니다. 의료적 평가·진단·처방을 제공하지 않으며, 운동 완료는 동작의 정확성을 뜻하지 않습니다.")
                     .font(.footnote).foregroundStyle(.secondary)
                 NavigationLink("개인정보 처리방침 보기") { PrivacyView() }
-                Button("시작하기", action: onContinue)
-                    .buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("welcome.continue")
             }
             .padding(24).frame(maxWidth: 560).frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PrimaryActionBar(title: "시작하기", identifier: "welcome.continue", action: onContinue)
         }
         .background(Brand.background)
         .navigationTitle("Face Fitness").navigationBarTitleDisplayMode(.inline)
