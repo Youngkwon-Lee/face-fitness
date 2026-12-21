@@ -83,6 +83,7 @@ import kr.co.kinelo.facefitness.core.JawTrace
 import kr.co.kinelo.facefitness.core.PracticeClock.Phase
 import kr.co.kinelo.facefitness.core.Routine
 import kr.co.kinelo.facefitness.core.WorkoutRecord
+import kr.co.kinelo.facefitness.core.VoiceCues
 import kotlin.math.max
 
 private val meshAccent = Color(0xFF63E6E2)
@@ -168,13 +169,13 @@ fun WorkoutScreen(routine: Routine, seconds: Int, history: HistoryStore, prefere
         snapshotFlow { workout.phase }.collect { phase ->
             view.keepScreenOn = phase == Phase.RUNNING
             if (phase != Phase.RUNNING) voice.stop()
-            else speak(workout.movement.title + ". " + workout.movement.instructions[1])
+            else speak(VoiceCues.brief(workout.movement))
         }
     }
     LaunchedEffect(Unit) {
         var previous = workout.currentRepetitions
         snapshotFlow { workout.currentRepetitions }.collect { current ->
-            if (current > previous && workout.phase == Phase.RUNNING) speak("${current}회")
+            if (current > previous && workout.phase == Phase.RUNNING) speak(VoiceCues.count(current))
             previous = current
         }
     }
@@ -357,7 +358,7 @@ private fun Practice(
         TextButton(
             onClick = {
                 preferences.updateVoiceCues(true)
-                speak(movement.title + ". " + movement.instructions.joinToString(" "))
+                speak(VoiceCues.full(movement))
             },
             modifier = Modifier.heightIn(min = 44.dp),
         ) { Text("안내 듣기") }
