@@ -79,6 +79,7 @@ import kr.co.kinelo.facefitness.core.Catalog
 import kr.co.kinelo.facefitness.core.FaceMeasureMode
 import kr.co.kinelo.facefitness.core.Routine
 import kr.co.kinelo.facefitness.core.WorkoutRecord
+import kr.co.kinelo.facefitness.core.VoiceCues
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -545,8 +546,8 @@ private fun SettingsScreen(history: HistoryStore, preferences: Preferences, onPr
         SectionTitle("운동 안내")
         Card {
             ToggleRow("음성 안내", preferences.voiceCues, preferences::updateVoiceCues)
-            TextButton(onClick = { voice.speak("얼굴을 편안하게 움직여 보세요. 음성 안내가 켜져 있습니다.") }) { Text("소리 확인") }
-            Footnote("안내 시작 때 동작을 읽고, 감지된 횟수를 알려줍니다. 소리가 나오지 않으면 기기 음량과 연결된 오디오 기기를 확인해 주세요.")
+            TextButton(onClick = { voice.speak(VoiceCues.SOUND_CHECK) }) { Text("소리 확인") }
+            Footnote("안내 시작 때 동작을 읽고, 감지된 횟수를 알려줍니다. 안내 음성은 AI로 만들었어요. 소리가 나오지 않으면 기기 음량과 연결된 오디오 기기를 확인해 주세요.")
             voice.error?.let { Footnote(it, Brand.warning) }
         }
         SectionTitle("개인정보와 기록")

@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -17,6 +18,7 @@ import kr.co.kinelo.facefitness.core.HistoryFile
 import kr.co.kinelo.facefitness.core.MovementCounter
 import kr.co.kinelo.facefitness.core.PracticeClock
 import kr.co.kinelo.facefitness.core.Routine
+import kr.co.kinelo.facefitness.core.VoiceCues
 import kr.co.kinelo.facefitness.core.WorkoutRecord
 import java.io.File
 import java.util.Locale
@@ -90,7 +92,7 @@ class HistoryStore(context: Context) {
     }
 }
 
-/** Korean spoken cues through the platform TextToSpeech engine. */
+/** Korean spoken cues: bundled recordings first, the platform TextToSpeech engine otherwise. */
 class VoiceGuide(context: Context) {
     var error by mutableStateOf<String?>(null)
         private set
@@ -107,6 +109,9 @@ class VoiceGuide(context: Context) {
     private var ready = false
     private var pending: String? = null
     private var tts: TextToSpeech? = null
+    private val assets = context.applicationContext.assets
+    private val recorded: Set<String> = runCatching { assets.list("voice")?.toSet() }.getOrNull().orEmpty()
+    private var player: MediaPlayer? = null
 
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
@@ -138,6 +143,8 @@ class VoiceGuide(context: Context) {
     }
 
     fun speak(text: String) {
+        stopPlayer()
+        if (playRecorded(text)) return
         val engine = tts ?: return
         if (!ready) {
             pending = text
@@ -151,8 +158,36 @@ class VoiceGuide(context: Context) {
         }
     }
 
+    private fun playRecorded(text: String): Boolean {
+        val name = VoiceCues.key(text) + ".m4a"
+        if (name !in recorded) return false
+        return runCatching {
+            pending = null
+            tts?.stop()
+            val next = MediaPlayer()
+            assets.openFd("voice/$name").use { next.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+            next.setAudioAttributes(attributes)
+            next.setOnCompletionListener { if (player === it) stopPlayer() }
+            next.setOnErrorListener { mp, _, _ -> if (player === mp) stopPlayer(); true }
+            next.prepare()
+            player = next
+            error = null
+            audio.requestAudioFocus(focus)
+            next.start()
+        }.onFailure { stopPlayer() }.isSuccess
+    }
+
+    private fun stopPlayer() {
+        val current = player ?: return
+        player = null
+        runCatching { current.stop() }
+        current.release()
+        audio.abandonAudioFocusRequest(focus)
+    }
+
     fun stop() {
         pending = null
+        stopPlayer()
         tts?.stop()
         audio.abandonAudioFocusRequest(focus)
     }
