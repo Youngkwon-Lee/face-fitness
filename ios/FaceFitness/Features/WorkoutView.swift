@@ -71,14 +71,21 @@ struct WorkoutView: View {
                     Spacer()
                     Text(statusText).font(.subheadline).foregroundStyle(.secondary).accessibilityIdentifier("workout.status")
                 }
-                ZStack {
-                    Image(workout.movement.artwork).resizable().scaledToFit()
-                        .frame(maxWidth: .infinity, minHeight: 190, maxHeight: 260)
-                        .accessibilityLabel(workout.movement.title + " 안내 그림")
-                    if camera.supportsTracking && (camera.state == .requesting || camera.state == .active) {
-                        FaceMeshPreview(pipeline: camera.trackingPipeline).frame(height: 260)
-                    } else if camera.state == .active {
-                        CameraPreview(session: camera.session).frame(height: 260).accessibilityLabel("전면 카메라 거울")
+                let artwork = Image(workout.movement.artwork).resizable().scaledToFit()
+                    .accessibilityLabel(workout.movement.title + " 안내 그림")
+                let tracking = camera.supportsTracking && (camera.state == .requesting || camera.state == .active)
+                Group {
+                    if tracking || camera.state == .active {
+                        // 3:4 portrait matches the upright front-camera image, so aspect fill does not crop the chin.
+                        Color.black.aspectRatio(3 / 4, contentMode: .fit).frame(maxWidth: .infinity).overlay {
+                            ZStack {
+                                artwork
+                                if tracking { FaceMeshPreview(pipeline: camera.trackingPipeline) }
+                                else { CameraPreview(session: camera.session).accessibilityLabel("전면 카메라 거울") }
+                            }
+                        }
+                    } else {
+                        artwork.frame(maxWidth: .infinity, minHeight: 190, maxHeight: 260)
                     }
                 }
                 .background(Color.black).clipShape(RoundedRectangle(cornerRadius: 20))
@@ -91,7 +98,7 @@ struct WorkoutView: View {
                     if camera.supportsTracking {
                         Text("추정 횟수 \(workout.currentRepetitions)회")
                             .font(.title2.monospacedDigit().bold()).accessibilityIdentifier("workout.repetitions")
-                        Text(camera.observation == nil ? "거울을 켜면 얼굴 메쉬와 움직임 변화를 기기 안에서만 처리해요. 얼굴 데이터는 저장하지 않아요." : "안내 중 움직였다가 편안한 표정으로 돌아온 변화를 셉니다. 일시정지 중에는 세지 않아요.")
+                        Text(camera.observation == nil ? "거울을 켜면 얼굴 메쉬와 움직임 변화를 기기 안에서만 처리해요. 얼굴 데이터는 저장하지 않아요." : "안내 중 움직였다가 편안한 표정으로 돌아온 변화를 셉니다. 일시정지 중에는 세지 않아요. 메쉬는 움직임을 크게 키워 보여줘요.")
                             .font(.footnote).foregroundStyle(.secondary)
                         Text("횟수는 참고용 추정값으로, 놓치거나 중복될 수 있어요. 자연스러운 눈깜박임도 포함될 수 있고 모음 종류는 구분하지 않아요. 횟수를 맞추려고 무리하지 마세요.")
                             .font(.footnote).foregroundStyle(.secondary)

@@ -1,4 +1,5 @@
 import ARKit
+import FaceFitnessCore
 import SceneKit
 import SwiftUI
 
@@ -33,6 +34,23 @@ final class FaceTrackingPipeline: NSObject, ARSessionDelegate, ARSCNViewDelegate
     private let sample: @Sendable (Int, FaceObservation?) -> Void
     private let interrupted: @Sendable (Int) -> Void
     @MainActor private weak var preview: ARSCNView?
+    // Render thread only: display-time exaggeration of the face mesh.
+    private var exaggerator = MotionExaggerator()
+    private var meshElements: (triangles: SCNGeometryElement, points: SCNGeometryElement, count: Int)?
+    private lazy var meshMaterials: [SCNMaterial] = {
+        let lines = SCNMaterial()
+        lines.fillMode = .lines
+        lines.diffuse.contents = UIColor.systemMint.withAlphaComponent(0.9)
+        let dots = SCNMaterial()
+        dots.diffuse.contents = UIColor.systemMint
+        for material in [lines, dots] {
+            material.lightingModel = .constant
+            material.isDoubleSided = true
+            material.writesToDepthBuffer = false
+            material.readsFromDepthBuffer = false
+        }
+        return [lines, dots]
+    }()
 
     init(sample: @escaping @Sendable (Int, FaceObservation?) -> Void, interrupted: @escaping @Sendable (Int) -> Void) {
         self.sample = sample
@@ -96,24 +114,36 @@ final class FaceTrackingPipeline: NSObject, ARSessionDelegate, ARSCNViewDelegate
         if let current { interrupted(current) }
     }
     func renderer(_ renderer: SCNSceneRenderer, nodeFor anchor: ARAnchor) -> SCNNode? {
-        guard let face = anchor as? ARFaceAnchor, let device = renderer.device,
-              let geometry = ARSCNFaceGeometry(device: device) else { return nil }
-        geometry.update(from: face.geometry)
-        let material = geometry.firstMaterial!
-        material.fillMode = .lines
-        material.lightingModel = .constant
-        material.diffuse.contents = UIColor.systemMint.withAlphaComponent(0.65)
-        material.isDoubleSided = true
-        material.writesToDepthBuffer = false
-        material.readsFromDepthBuffer = false
-        let node = SCNNode(geometry: geometry)
+        guard let face = anchor as? ARFaceAnchor else { return nil }
+        exaggerator.reset()
+        let node = SCNNode(geometry: meshGeometry(face))
         node.renderingOrder = 100
         return node
     }
     func renderer(_ renderer: SCNSceneRenderer, didUpdate node: SCNNode, for anchor: ARAnchor) {
-        guard let face = anchor as? ARFaceAnchor, let geometry = node.geometry as? ARSCNFaceGeometry else { return }
-        geometry.update(from: face.geometry)
+        guard let face = anchor as? ARFaceAnchor else { return }
+        node.geometry = meshGeometry(face)
         node.isHidden = !face.isTracked
+    }
+    /// Wireframe plus a dot on every vertex. Vertices are face-local (head pose removed), so the
+    /// exaggeration enlarges expression changes only; the mesh still follows the head 1:1.
+    private func meshGeometry(_ face: ARFaceAnchor) -> SCNGeometry {
+        let source = face.geometry.vertices
+        let flat = source.flatMap { [$0.x, $0.y, $0.z] }
+        let shown = exaggerator.apply(flat, track: face.identifier)
+        let vertices = stride(from: 0, to: shown.count, by: 3).map { SCNVector3(shown[$0], shown[$0 + 1], shown[$0 + 2]) }
+        if meshElements?.count != vertices.count {
+            let triangles = SCNGeometryElement(indices: face.geometry.triangleIndices, primitiveType: .triangles)
+            let points = SCNGeometryElement(indices: (0..<vertices.count).map { Int16($0) }, primitiveType: .point)
+            points.pointSize = 4
+            points.minimumPointScreenSpaceRadius = 1.6
+            points.maximumPointScreenSpaceRadius = 2.6
+            meshElements = (triangles, points, vertices.count)
+        }
+        guard let elements = meshElements else { return SCNGeometry() }
+        let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: vertices)], elements: [elements.triangles, elements.points])
+        geometry.materials = meshMaterials
+        return geometry
     }
 }
 
