@@ -53,6 +53,7 @@ final class CameraModel: ObservableObject {
     private var generation = 0
     private var permissionInFlight = false
     private var pendingPermission: Int?
+    private var jawMode = false
     private var observers: [NSObjectProtocol] = []
     var session: AVCaptureSession { pipeline.session }
     var message: String {
@@ -76,10 +77,11 @@ final class CameraModel: ObservableObject {
         observers.forEach(NotificationCenter.default.removeObserver)
         pipeline.stop()
     }
-    func toggle() {
+    func toggle(jawMode: Bool = false) {
         if state == .active || state == .requesting { stop(); return }
         generation += 1
         let request = generation
+        self.jawMode = jawMode
         state = .requesting
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -113,7 +115,7 @@ final class CameraModel: ObservableObject {
         if let observation, ProcessInfo.processInfo.systemUptime - observation.timestamp > 0.5 { self.observation = nil }
     }
     private func beginCapture(request: Int) {
-        if supportsTracking { trackingPipeline.start(request: request); return }
+        if supportsTracking { trackingPipeline.start(request: request, jawMode: jawMode); return }
         pipeline.start { [weak self] running in
             Task { @MainActor [weak self] in
                 guard let self, request == self.generation else { return }

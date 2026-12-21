@@ -1,12 +1,15 @@
 import AVFoundation
 import Combine
+import FaceFitnessCore
 import UIKit
 
 @MainActor
-final class VoiceGuide: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+/// Bundled Supertonic recordings first; the system synthesizer for anything not recorded.
+final class VoiceGuide: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     @Published private(set) var error: String?
     private let speech = AVSpeechSynthesizer()
     private var currentUtterance: ObjectIdentifier?
+    private var player: AVAudioPlayer?
     private var request: UUID?
     private let audioQueue = DispatchQueue(label: "kr.co.kinelo.facefitness.audio")
     override init() { super.init(); speech.delegate = self }
@@ -23,6 +26,7 @@ final class VoiceGuide: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
                 try AVAudioSession.sharedInstance().setActive(true)
                 Task { @MainActor [weak self] in
                     guard let self, self.request == token, UIApplication.shared.applicationState == .active else { return }
+                    if self.playRecorded(text) { return }
                     let utterance = AVSpeechUtterance(string: text)
                     utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
                     utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.85
@@ -39,7 +43,16 @@ final class VoiceGuide: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
             }
         }
     }
+    private func playRecorded(_ text: String) -> Bool {
+        guard let url = Bundle.main.url(forResource: VoiceCues.key(text), withExtension: "m4a", subdirectory: "Voice"),
+              let next = try? AVAudioPlayer(contentsOf: url) else { return false }
+        next.delegate = self
+        player = next
+        return next.play()
+    }
     func stop() {
+        player?.stop()
+        player = nil
         speech.stopSpeaking(at: .immediate)
         currentUtterance = nil
         request = nil
@@ -47,6 +60,14 @@ final class VoiceGuide: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     }
     private func releaseAudio() {
         audioQueue.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    }
+    nonisolated func audioPlayerDidFinishPlaying(_ finished: AVAudioPlayer, successfully flag: Bool) {
+        let id = ObjectIdentifier(finished)
+        Task { @MainActor [weak self] in
+            guard let self, let player = self.player, ObjectIdentifier(player) == id else { return }
+            self.player = nil
+            self.releaseAudio()
+        }
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         completed(ObjectIdentifier(utterance))

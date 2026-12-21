@@ -10,8 +10,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "1.0.2"
+    CURRENT_PROJECT_VERSION: "5"
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
@@ -20,7 +20,9 @@ targets:
     platform: iOS
     sources:
       - path: FaceFitness
-        excludes: [Info.plist]
+        excludes: [Info.plist, Resources/Voice]
+      - path: FaceFitness/Resources/Voice
+        type: folder
     dependencies:
       - package: FaceFitnessCore
     info:
