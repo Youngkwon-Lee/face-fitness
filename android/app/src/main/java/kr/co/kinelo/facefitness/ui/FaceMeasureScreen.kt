@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +80,8 @@ import kotlin.math.abs
 private val Mint = Color(0xFF75E8CC)
 private val Orange = Color(0xFFFFB45F)
 private val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 5f))
+/** Mirror display only: movement from the starting expression is drawn this many times larger. */
+private const val MIRROR_MOTION_GAIN = 3.0
 private fun pct(v: Double) = String.format(Locale.KOREA, "%.1f%%", v * 100)
 
 @Composable
@@ -217,7 +221,7 @@ internal fun FaceMeasureScreen(mode: FaceMeasureMode, qaFixture: Boolean, onBack
                         Text("왼쪽 $target", color = Mint, fontSize = 13.sp)
                         Text("오른쪽 $target", color = Orange, fontSize = 13.sp)
                     }
-                    Footnote("좌우는 본인의 기준입니다.")
+                    Footnote("좌우는 본인 기준 · 움직임은 3배로 확대해 보여요")
                 }
                 if (isRest && phase == CapturePhase.RECORDING) {
                     Spacer(Modifier.height(10.dp))
@@ -250,7 +254,7 @@ internal fun FaceMeasureScreen(mode: FaceMeasureMode, qaFixture: Boolean, onBack
 private fun MeasureMirror(camera: FaceCamera, mesh: FaceMesh?, frame: FaceMeasureFrame?, mode: FaceMeasureMode,
                           neutral: FacePair?, samples: List<FacePair>, fixture: Boolean) {
     val rest = mode == FaceMeasureMode.REST
-    Box(Modifier.fillMaxWidth().height(246.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF121314))
+    Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(18.dp)).background(Color(0xFF121314))
         .semantics { contentDescription = "얼굴 기준선과 측정점" }) {
         if (camera.isOn && !fixture) AndroidView(
             factory = { ctx -> PreviewView(ctx).apply {
@@ -271,11 +275,11 @@ private fun MeasureMirror(camera: FaceCamera, mesh: FaceMesh?, frame: FaceMeasur
                     (size.height - source.imageHeight * sourceScale) / 2 + point.y.toFloat() * sourceScale)
             }
             fun link(a: JawPoint, b: JawPoint, color: Color, dashed: Boolean = false) {
-                drawLine(Color.Black.copy(alpha = .72f), screen(a), screen(b), 5.dp.toPx(), StrokeCap.Round)
-                drawLine(color, screen(a), screen(b), 2.dp.toPx(), StrokeCap.Round, pathEffect = if (dashed) dash else null)
+                drawLine(Color.Black.copy(alpha = .75f), screen(a), screen(b), 7.5.dp.toPx(), StrokeCap.Round)
+                drawLine(color, screen(a), screen(b), 3.5.dp.toPx(), StrokeCap.Round, pathEffect = if (dashed) dash else null)
             }
             fun dot(p: JawPoint, color: Color) {
-                drawCircle(Color.Black, 7.dp.toPx(), screen(p)); drawCircle(color, 4.dp.toPx(), screen(p))
+                drawCircle(Color.Black, 9.dp.toPx(), screen(p)); drawCircle(color, 6.dp.toPx(), screen(p))
             }
             if (rest) {
                 link(JawPoint(-0.61, 0.0), JawPoint(0.61, 0.0), Color.White, true)
@@ -287,13 +291,26 @@ private fun MeasureMirror(camera: FaceCamera, mesh: FaceMesh?, frame: FaceMeasur
             } else {
                 val points = if (mode == FaceMeasureMode.BROWS) frame.brows else frame.corners
                 if (neutral != null) {
-                    fun plus(a: JawPoint, b: JawPoint) = JawPoint(a.x + b.x, a.y + b.y)
-                    samples.zipWithNext().forEach { (a, b) ->
-                        link(plus(neutral.left, a.left), plus(neutral.left, b.left), Mint)
-                        link(plus(neutral.right, a.right), plus(neutral.right, b.right), Orange)
+                    fun plus(a: JawPoint, b: JawPoint) = JawPoint(a.x + MIRROR_MOTION_GAIN * b.x, a.y + MIRROR_MOTION_GAIN * b.y)
+                    fun minus(a: JawPoint, b: JawPoint) = JawPoint(a.x - b.x, a.y - b.y)
+                    fun trail(points: List<JawPoint>, color: Color) {
+                        if (points.size < 2) return
+                        val path = Path().apply {
+                            screen(points.first()).let { moveTo(it.x, it.y) }
+                            points.drop(1).forEach { p -> screen(p).let { lineTo(it.x, it.y) } }
+                        }
+                        drawPath(path, Color.Black.copy(alpha = .75f), style = Stroke(7.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawPath(path, color, style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
+                    trail(samples.map { plus(neutral.left, it.left) }, Mint)
+                    trail(samples.map { plus(neutral.right, it.right) }, Orange)
+                    drawCircle(Color.White, 5.dp.toPx(), screen(neutral.left), style = Stroke(2.dp.toPx()))
+                    drawCircle(Color.White, 5.dp.toPx(), screen(neutral.right), style = Stroke(2.dp.toPx()))
+                    dot(plus(neutral.left, minus(points.left, neutral.left)), Mint)
+                    dot(plus(neutral.right, minus(points.right, neutral.right)), Orange)
+                } else {
+                    dot(points.left, Mint); dot(points.right, Orange)
                 }
-                dot(points.left, Mint); dot(points.right, Orange)
             }
         }
     }

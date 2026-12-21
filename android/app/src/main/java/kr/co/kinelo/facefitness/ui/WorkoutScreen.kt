@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -76,14 +77,18 @@ import kr.co.kinelo.facefitness.core.JawFrame
 import kr.co.kinelo.facefitness.core.JawPathTracker
 import kr.co.kinelo.facefitness.core.JawPoint
 import kr.co.kinelo.facefitness.core.JawShape
+import kr.co.kinelo.facefitness.core.MotionExaggerator
+import kr.co.kinelo.facefitness.core.exaggerateSideways
 import kr.co.kinelo.facefitness.core.JawTrace
 import kr.co.kinelo.facefitness.core.PracticeClock.Phase
 import kr.co.kinelo.facefitness.core.Routine
 import kr.co.kinelo.facefitness.core.WorkoutRecord
-import kotlin.math.abs
 import kotlin.math.max
 
-private val meshColor = Color(0xFF63E6E2).copy(alpha = 0.65f)
+private val meshAccent = Color(0xFF63E6E2)
+private val meshColor = meshAccent.copy(alpha = 0.85f)
+// Brows, eye corners, nose tip, mouth corners, lips and chin: the points that visibly move in each exercise.
+private val meshDots = intArrayOf(70, 105, 107, 300, 334, 336, 33, 133, 362, 263, 1, 61, 291, 13, 14, 152)
 private val meshEdges: IntArray by lazy {
     FaceLandmarker.FACE_LANDMARKS_TESSELATION.flatMap { listOf(it.start(), it.end()) }.toIntArray()
 }
@@ -290,7 +295,7 @@ private fun Practice(
     }
     Spacer(Modifier.height(16.dp))
     Box(
-        Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(20.dp)).background(Color.Black),
+        Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(20.dp)).background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -319,11 +324,7 @@ private fun Practice(
     }
     if (jawExercise && camera.state == FaceCamera.State.ACTIVE && camera.supportsTracking) {
         Spacer(Modifier.height(8.dp))
-        Footnote("실선: 위로 옮긴 턱끝 경로 · 흰 점: 실제 턱끝")
-        if (liveJaw != null || completedJaw != null) {
-            Spacer(Modifier.height(8.dp))
-            JawPathCard(liveJaw, completedJaw)
-        }
+        Footnote("실선: 턱끝 경로(좌우 3배 확대) · 흰 점: 실제 턱끝")
     }
     Spacer(Modifier.height(16.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -400,21 +401,30 @@ private fun Practice(
 
 @Composable
 private fun MeshOverlay(mesh: FaceMesh) {
+    val exaggerator = remember { MotionExaggerator() }
+    val points = remember(mesh) { exaggerator.apply(mesh.points, mesh.trackId) }
     Canvas(Modifier.fillMaxSize()) {
         // Same mapping as PreviewView FILL_CENTER: scale to cover, then center-crop.
         val scale = max(size.width / mesh.imageWidth, size.height / mesh.imageHeight)
         val dx = (size.width - mesh.imageWidth * scale) / 2
         val dy = (size.height - mesh.imageHeight * scale) / 2
-        val points = mesh.points
         val count = points.size / 2
         fun at(index: Int) = Offset(points[index * 2] * mesh.imageWidth * scale + dx, points[index * 2 + 1] * mesh.imageHeight * scale + dy)
         val edges = meshEdges
+        val width = 1.dp.toPx()
         var i = 0
         while (i < edges.size) {
             val a = edges[i]
             val b = edges[i + 1]
-            if (a < count && b < count) drawLine(meshColor, at(a), at(b), strokeWidth = 1f)
+            if (a < count && b < count) drawLine(meshColor, at(a), at(b), strokeWidth = width)
             i += 2
+        }
+        val halo = 5.5.dp.toPx()
+        val dot = 3.5.dp.toPx()
+        for (index in meshDots) {
+            if (index >= count) continue
+            drawCircle(Color.Black.copy(alpha = 0.7f), halo, at(index))
+            drawCircle(meshAccent, dot, at(index))
         }
     }
 }
@@ -431,19 +441,21 @@ private fun JawOverlay(mesh: FaceMesh, frame: JawFrame, trace: JawTrace?) {
         val centerTop = at(JawPoint(0.0, 0.0))
         val centerBottom = at(JawPoint(0.0, lineBottom))
         val dash = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))
-        drawLine(Color.Black.copy(alpha = 0.7f), centerTop, centerBottom, 4.dp.toPx(), pathEffect = dash)
-        drawLine(Color.White, centerTop, centerBottom, 2.dp.toPx(), pathEffect = dash)
-        val accent = Color(0xFF63E6E2)
-        val lifted = trace?.points?.takeIf { it.size >= 2 }?.let(frame::raisedImageTrace)?.map(::previewPoint)
+        drawLine(Color.Black.copy(alpha = 0.7f), centerTop, centerBottom, 5.dp.toPx(), pathEffect = dash)
+        drawLine(Color.White, centerTop, centerBottom, 2.5.dp.toPx(), pathEffect = dash)
+        val lifted = trace?.points?.takeIf { it.size >= 2 }
+            ?.let { frame.raisedImageTrace(exaggerateSideways(it)) }?.map(::previewPoint)
         if (lifted != null) {
             val line = jawLine(lifted)
-            drawPath(line, Color.Black.copy(alpha = 0.7f), style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(line, accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawCircle(accent, 3.dp.toPx(), lifted.first())
+            drawPath(line, Color.Black.copy(alpha = 0.75f), style = Stroke(9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(line, meshAccent, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawCircle(meshAccent, 5.dp.toPx(), lifted.first())
+            drawCircle(Color.Black, 9.dp.toPx(), lifted.last())
+            drawCircle(meshAccent, 6.5.dp.toPx(), lifted.last())
         }
         val chin = at(frame.chin)
-        drawCircle(Color.Black, 6.dp.toPx(), chin)
-        drawCircle(Color.White, 3.5.dp.toPx(), chin)
+        drawCircle(Color.Black, 9.dp.toPx(), chin)
+        drawCircle(Color.White, 6.dp.toPx(), chin)
     }
 }
 
@@ -458,47 +470,6 @@ private fun JawShape.label() = when (this) {
     JawShape.S_CURVE -> "S자형"
     JawShape.DIAGONAL -> "비스듬한 직선"
     JawShape.OTHER -> "모양을 구분하기 어려움"
-}
-
-@Composable
-private fun JawPathCard(live: JawTrace?, completed: JawTrace?) {
-    Card {
-        Text("턱끝 경로", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        val trace = live ?: completed
-        if (trace != null && trace.points.size >= 3) {
-            val title = if (live != null) "기록 중인 턱끝 경로" else "최근 턱끝 경로"
-            Text(title, fontSize = 13.sp)
-            JawPathGraph(trace.points, title)
-            Footnote("점선: 턱끝 시작 위치 · 가로 확대")
-        } else {
-            Footnote("경로가 잡히면 여기에 표시돼요.")
-        }
-        val result = completed?.shape?.label() ?: if (completed != null) "경로 부족" else "아직 없음"
-        Text("최근 완료 모양: $result", fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun JawPathGraph(points: List<JawPoint>, title: String) {
-    Canvas(Modifier.fillMaxWidth().height(84.dp).semantics { contentDescription = title }) {
-        val start = points.first()
-        val last = points.last()
-        val ySpan = maxOf(last.y - start.y, 0.10)
-        val xSpan = maxOf(0.10, points.maxOf { abs(it.x - start.x) })
-        val center = size.width / 2
-        val pad = 9.dp.toPx()
-        val lane = minOf((center - pad).coerceAtLeast(0f), size.height * 0.38f)
-        val bottom = size.height - pad
-        val plotted = points.map {
-            Offset(center + ((it.x - start.x) / xSpan).toFloat() * lane,
-                pad + ((it.y - start.y) / ySpan).toFloat() * (bottom - pad))
-        }
-        drawLine(Brand.secondary, Offset(center, pad), Offset(center, bottom), 1.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
-        drawPath(jawLine(plotted), Brand.accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(Brand.accent, 3.dp.toPx(), plotted.first())
-        drawCircle(Brand.accent, 3.dp.toPx(), plotted.last())
-    }
 }
 
 @Composable
